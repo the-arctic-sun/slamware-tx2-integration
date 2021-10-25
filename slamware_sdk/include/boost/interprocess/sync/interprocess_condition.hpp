@@ -11,11 +11,15 @@
 #ifndef BOOST_INTERPROCESS_CONDITION_HPP
 #define BOOST_INTERPROCESS_CONDITION_HPP
 
-#if defined(_MSC_VER)
+#ifndef BOOST_CONFIG_HPP
+#  include <boost/config.hpp>
+#endif
+#
+#if defined(BOOST_HAS_PRAGMA_ONCE)
 #  pragma once
 #endif
 
-/// @cond
+#if !defined(BOOST_INTERPROCESS_DOXYGEN_INVOKED)
 
 #include <boost/interprocess/detail/config_begin.hpp>
 #include <boost/interprocess/detail/workaround.hpp>
@@ -27,27 +31,31 @@
 #include <boost/limits.hpp>
 #include <boost/assert.hpp>
 
-#if !defined(BOOST_INTERPROCESS_FORCE_GENERIC_EMULATION) && defined(BOOST_INTERPROCESS_POSIX_PROCESS_SHARED)
+#if   !defined(BOOST_INTERPROCESS_FORCE_GENERIC_EMULATION) && defined(BOOST_INTERPROCESS_POSIX_PROCESS_SHARED)
    #include <boost/interprocess/sync/posix/condition.hpp>
-   #define BOOST_INTERPROCESS_USE_POSIX
+   #define BOOST_INTERPROCESS_CONDITION_USE_POSIX
 //Experimental...
 #elif !defined(BOOST_INTERPROCESS_FORCE_GENERIC_EMULATION) && defined (BOOST_INTERPROCESS_WINDOWS)
    #include <boost/interprocess/sync/windows/condition.hpp>
-   #define BOOST_INTERPROCESS_USE_WINDOWS
-#elif !defined(BOOST_INTERPROCESS_DOXYGEN_INVOKED)
+   #define BOOST_INTERPROCESS_CONDITION_USE_WINAPI
+#else
+   //spin_condition is used
    #include <boost/interprocess/sync/spin/condition.hpp>
-   #define BOOST_INTERPROCESS_USE_GENERIC_EMULATION
 #endif
 
-/// @endcond
+#endif   //#ifndef BOOST_INTERPROCESS_DOXYGEN_INVOKED
 
 //!\file
 //!Describes process-shared variables interprocess_condition class
 
 namespace boost {
 
+#if !defined(BOOST_INTERPROCESS_DOXYGEN_INVOKED)
+
 namespace posix_time
 {  class ptime;   }
+
+#endif   //#if !defined(BOOST_INTERPROCESS_DOXYGEN_INVOKED)
 
 namespace interprocess {
 
@@ -62,12 +70,12 @@ class named_condition;
 //!functions.
 class interprocess_condition
 {
-   /// @cond
+   #if !defined(BOOST_INTERPROCESS_DOXYGEN_INVOKED)
    //Non-copyable
    interprocess_condition(const interprocess_condition &);
    interprocess_condition &operator=(const interprocess_condition &);
    friend class named_condition;
-   /// @endcond
+   #endif   //#ifndef BOOST_INTERPROCESS_DOXYGEN_INVOKED
 
    public:
    //!Constructs a interprocess_condition. On error throws interprocess_exception.
@@ -130,22 +138,18 @@ class interprocess_condition
       return m_condition.timed_wait(internal_lock, abs_time, pred);
    }
 
-   /// @cond
+   #if !defined(BOOST_INTERPROCESS_DOXYGEN_INVOKED)
 
    private:
-   #if defined (BOOST_INTERPROCESS_USE_GENERIC_EMULATION)
-      #undef BOOST_INTERPROCESS_USE_GENERIC_EMULATION
-      ipcdetail::spin_condition m_condition;
-   #elif defined(BOOST_INTERPROCESS_USE_POSIX)
-      #undef BOOST_INTERPROCESS_USE_POSIX
+   #if defined(BOOST_INTERPROCESS_CONDITION_USE_POSIX)
       ipcdetail::posix_condition m_condition;
-   #elif defined(BOOST_INTERPROCESS_USE_WINDOWS)
-      #undef BOOST_INTERPROCESS_USE_WINDOWS
-      ipcdetail::windows_condition m_condition;
+   #elif defined(BOOST_INTERPROCESS_CONDITION_USE_WINAPI)
+      ipcdetail::winapi_condition m_condition;
    #else
-      #error "Unknown platform for interprocess_mutex"
+      ipcdetail::spin_condition m_condition;
    #endif
-   /// @endcond
+
+   #endif   //#ifndef BOOST_INTERPROCESS_DOXYGEN_INVOKED
 };
 
 }  //namespace interprocess

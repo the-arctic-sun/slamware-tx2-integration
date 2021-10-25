@@ -11,7 +11,11 @@
 #ifndef BOOST_INTERPROCESS_DETAIL_WINDOWS_MUTEX_HPP
 #define BOOST_INTERPROCESS_DETAIL_WINDOWS_MUTEX_HPP
 
-#if defined(_MSC_VER)
+#ifndef BOOST_CONFIG_HPP
+#  include <boost/config.hpp>
+#endif
+#
+#if defined(BOOST_HAS_PRAGMA_ONCE)
 #  pragma once
 #endif
 
@@ -29,14 +33,14 @@ namespace boost {
 namespace interprocess {
 namespace ipcdetail {
 
-class windows_mutex
+class winapi_mutex
 {
-   windows_mutex(const windows_mutex &);
-   windows_mutex &operator=(const windows_mutex &);
+   winapi_mutex(const winapi_mutex &);
+   winapi_mutex &operator=(const winapi_mutex &);
    public:
 
-   windows_mutex();
-   ~windows_mutex();
+   winapi_mutex();
+   ~winapi_mutex();
 
    void lock();
    bool try_lock();
@@ -48,7 +52,7 @@ class windows_mutex
    const sync_id id_;
 };
 
-inline windows_mutex::windows_mutex()
+inline winapi_mutex::winapi_mutex()
    : id_(this)
 {
    sync_handles &handles =
@@ -62,14 +66,14 @@ inline windows_mutex::windows_mutex()
    (void)open_or_created;
 }
 
-inline windows_mutex::~windows_mutex()
+inline winapi_mutex::~winapi_mutex()
 {
    sync_handles &handles =
       windows_intermodule_singleton<sync_handles>::get();
    handles.destroy_handle(this->id_);
 }
 
-inline void windows_mutex::lock(void)
+inline void winapi_mutex::lock(void)
 {
    sync_handles &handles =
       windows_intermodule_singleton<sync_handles>::get();
@@ -78,7 +82,7 @@ inline void windows_mutex::lock(void)
    mut.lock();
 }
 
-inline bool windows_mutex::try_lock(void)
+inline bool winapi_mutex::try_lock(void)
 {
    sync_handles &handles =
       windows_intermodule_singleton<sync_handles>::get();
@@ -87,7 +91,7 @@ inline bool windows_mutex::try_lock(void)
    return mut.try_lock();
 }
 
-inline bool windows_mutex::timed_lock(const boost::posix_time::ptime &abs_time)
+inline bool winapi_mutex::timed_lock(const boost::posix_time::ptime &abs_time)
 {
    sync_handles &handles =
       windows_intermodule_singleton<sync_handles>::get();
@@ -96,7 +100,7 @@ inline bool windows_mutex::timed_lock(const boost::posix_time::ptime &abs_time)
    return mut.timed_lock(abs_time);
 }
 
-inline void windows_mutex::unlock(void)
+inline void winapi_mutex::unlock(void)
 {
    sync_handles &handles =
       windows_intermodule_singleton<sync_handles>::get();

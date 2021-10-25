@@ -4,6 +4,10 @@
 // Copyright (c) 2008-2012 Bruno Lalande, Paris, France.
 // Copyright (c) 2009-2012 Mateusz Loskot, London, UK.
 
+// This file was modified by Oracle on 2014-2020.
+// Modifications copyright (c) 2014-2020 Oracle and/or its affiliates.
+// Contributed and/or modified by Adam Wulkiewicz, on behalf of Oracle
+
 // Parts of Boost.Geometry are redesigned from Geodan's Geographic Library
 // (geolib/GGL), copyright (c) 1995-2010 Geodan, Amsterdam, the Netherlands.
 
@@ -19,6 +23,9 @@ namespace boost { namespace geometry
 {
 
 // Tags defining strategies linked to coordinate systems
+
+/// Tag used for undefined coordinate system
+struct cs_undefined_tag {};
 
 /// Tag used for casting spherical/geographic coordinate systems
 struct spherical_tag {};
@@ -37,6 +44,14 @@ struct spherical_equatorial_tag : spherical_tag {};
 struct geographic_tag : spherical_tag {};
 
 
+// Tags defining coordinate systems reference models
+
+/// For reference spheroid defining parameters of geographical coordinate system
+struct srs_spheroid_tag {};
+
+/// For reference sphere defining parameters of spherical coordinate system
+struct srs_sphere_tag : srs_spheroid_tag {};
+
 
 // Tags defining tag hierarchy
 
@@ -52,6 +67,9 @@ struct pointlike_tag {};
 
 /// For linear types (linestring, multi-linestring, segment)
 struct linear_tag {};
+
+// Subset of linear types (polygon, multi_polygon)
+struct polylinear_tag : linear_tag {};
 
 /// For areal types (polygon, multi_polygon, box, ring)
 struct areal_tag {};
@@ -73,7 +91,7 @@ struct geometry_not_recognized_tag {};
 struct point_tag : single_tag, pointlike_tag {};
 
 /// OGC Linestring identifying tag
-struct linestring_tag : single_tag, linear_tag {};
+struct linestring_tag : single_tag, polylinear_tag {};
 
 /// OGC Polygon identifying tag
 struct polygon_tag : single_tag, polygonal_tag {};
@@ -92,7 +110,7 @@ struct segment_tag : single_tag, linear_tag {};
 struct multi_point_tag : multi_tag, pointlike_tag  {};
 
 /// OGC Multi linestring identifying tag
-struct multi_linestring_tag : multi_tag, linear_tag {};
+struct multi_linestring_tag : multi_tag, polylinear_tag {};
 
 /// OGC Multi polygon identifying tag
 struct multi_polygon_tag : multi_tag, polygonal_tag {};

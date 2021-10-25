@@ -11,7 +11,11 @@
 #ifndef BOOST_INTERPROCESS_WINDOWS_NAMED_SYNC_HPP
 #define BOOST_INTERPROCESS_WINDOWS_NAMED_SYNC_HPP
 
-#if defined(_MSC_VER)
+#ifndef BOOST_CONFIG_HPP
+#  include <boost/config.hpp>
+#endif
+#
+#if defined(BOOST_HAS_PRAGMA_ONCE)
 #  pragma once
 #endif
 
@@ -38,6 +42,7 @@ class windows_named_sync_interface
    virtual const void *buffer_with_init_data_to_file() = 0;
    virtual void *buffer_to_store_init_data_from_file() = 0;
    virtual bool open(create_enum_t creation_type, const char *id_name) = 0;
+   virtual bool open(create_enum_t creation_type, const wchar_t *id_name) = 0;
    virtual void close() = 0;
    virtual ~windows_named_sync_interface() = 0;
 };
@@ -47,25 +52,27 @@ inline windows_named_sync_interface::~windows_named_sync_interface()
 
 class windows_named_sync
 {
-   /// @cond
+   #if !defined(BOOST_INTERPROCESS_DOXYGEN_INVOKED)
 
    //Non-copyable
    windows_named_sync(const windows_named_sync &);
    windows_named_sync &operator=(const windows_named_sync &);
-   /// @endcond
+   #endif   //#ifndef BOOST_INTERPROCESS_DOXYGEN_INVOKED
 
    public:
    windows_named_sync();
-   void open_or_create(create_enum_t creation_type, const char *name, const permissions &perm, windows_named_sync_interface &sync_interface);
+   template <class CharT>
+   void open_or_create(create_enum_t creation_type, const CharT *name, const permissions &perm, windows_named_sync_interface &sync_interface);
    void close(windows_named_sync_interface &sync_interface);
 
    static bool remove(const char *name);
+   static bool remove(const wchar_t *name);
 
-   /// @cond
+   #if !defined(BOOST_INTERPROCESS_DOXYGEN_INVOKED)
    private:
    void *m_file_hnd;
 
-   /// @endcond
+   #endif   //#ifndef BOOST_INTERPROCESS_DOXYGEN_INVOKED
 };
 
 inline windows_named_sync::windows_named_sync()
@@ -79,7 +86,7 @@ inline void windows_named_sync::close(windows_named_sync_interface &sync_interfa
    winapi::interprocess_overlapped overlapped;
    if(winapi::lock_file_ex
       (m_file_hnd, winapi::lockfile_exclusive_lock, 0, sizeof_file_info, 0, &overlapped)){
-      if(winapi::set_file_pointer_ex(m_file_hnd, sizeof(sync_id::internal_type), 0, winapi::file_begin)){
+      if(winapi::set_file_pointer(m_file_hnd, sizeof(sync_id::internal_type), 0, winapi::file_begin)){
          const void *buf = sync_interface.buffer_with_final_data_to_file();
 
          unsigned long written_or_read = 0;
@@ -95,13 +102,14 @@ inline void windows_named_sync::close(windows_named_sync_interface &sync_interfa
    }
 }
 
+template <class CharT>
 inline void windows_named_sync::open_or_create
    ( create_enum_t creation_type
-   , const char *name
+   , const CharT *name
    , const permissions &perm
    , windows_named_sync_interface &sync_interface)
 {
-   std::string aux_str(name);
+   std::basic_string<CharT> aux_str(name);
    m_file_hnd  = winapi::invalid_handle_value;
    //Use a file to emulate POSIX lifetime semantics. After this logic
    //we'll obtain the ID of the native handle to open in aux_str
@@ -158,7 +166,7 @@ inline void windows_named_sync::open_or_create
                }
                if(success){
                   //Now create a global semaphore name based on the unique id
-                  char unique_id_name[sizeof(unique_id_val)*2+1];
+                  CharT unique_id_name[sizeof(unique_id_val)*2+1];
                   std::size_t name_suffix_length = sizeof(unique_id_name);
                   bytes_to_str(&unique_id_val, sizeof(unique_id_val), &unique_id_name[0], name_suffix_length);
                   success = sync_interface.open(creation_type, unique_id_name);
@@ -198,6 +206,19 @@ inline bool windows_named_sync::remove(const char *name)
    try{
       //Make sure a temporary path is created for shared memory
       std::string semfile;
+      ipcdetail::shared_filepath(name, semfile);
+      return winapi::unlink_file(semfile.c_str());
+   }
+   catch(...){
+      return false;
+   }
+}
+
+inline bool windows_named_sync::remove(const wchar_t *name)
+{
+   try{
+      //Make sure a temporary path is created for shared memory
+      std::wstring semfile;
       ipcdetail::shared_filepath(name, semfile);
       return winapi::unlink_file(semfile.c_str());
    }

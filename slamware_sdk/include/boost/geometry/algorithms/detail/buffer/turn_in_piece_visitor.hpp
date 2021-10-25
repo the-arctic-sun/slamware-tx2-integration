@@ -1,190 +1,195 @@
 // Boost.Geometry (aka GGL, Generic Geometry Library)
 
-// Copyright (c) 2012-2014 Barend Gehrels, Amsterdam, the Netherlands.
+// Copyright (c) 2012-2020 Barend Gehrels, Amsterdam, the Netherlands.
+// Copyright (c) 2017 Adam Wulkiewicz, Lodz, Poland.
+
+// This file was modified by Oracle on 2016, 2018.
+// Modifications copyright (c) 2016-2018 Oracle and/or its affiliates.
+// Contributed and/or modified by Adam Wulkiewicz, on behalf of Oracle
 
 // Use, modification and distribution is subject to the Boost Software License,
 // Version 1.0. (See accompanying file LICENSE_1_0.txt or copy at
 // http://www.boost.org/LICENSE_1_0.txt)
 
-#ifndef BOOST_GEOMETRY_ALGORITHMS_DETAIL_BUFFER_TURN_IN_PIECE_VISITOR
-#define BOOST_GEOMETRY_ALGORITHMS_DETAIL_BUFFER_TURN_IN_PIECE_VISITOR
+#ifndef BOOST_GEOMETRY_ALGORITHMS_DETAIL_BUFFER_TURN_IN_PIECE_VISITOR_HPP
+#define BOOST_GEOMETRY_ALGORITHMS_DETAIL_BUFFER_TURN_IN_PIECE_VISITOR_HPP
 
-#include <boost/range.hpp>
+#include <boost/geometry/core/assert.hpp>
+#include <boost/geometry/core/config.hpp>
 
-#include <boost/geometry/arithmetic/dot_product.hpp>
-#include <boost/geometry/algorithms/equals.hpp>
-#include <boost/geometry/algorithms/expand.hpp>
+#include <boost/geometry/algorithms/comparable_distance.hpp>
+#include <boost/geometry/algorithms/covered_by.hpp>
+#include <boost/geometry/algorithms/detail/disjoint/point_box.hpp>
 #include <boost/geometry/algorithms/detail/disjoint/box_box.hpp>
-#include <boost/geometry/algorithms/detail/overlay/segment_identifier.hpp>
-#include <boost/geometry/algorithms/detail/overlay/get_turn_info.hpp>
-#include <boost/geometry/strategies/buffer.hpp>
+#include <boost/geometry/algorithms/detail/buffer/buffer_policies.hpp>
+#include <boost/geometry/geometries/box.hpp>
+
 
 namespace boost { namespace geometry
 {
 
-
 #ifndef DOXYGEN_NO_DETAIL
+
 namespace detail { namespace buffer
 {
 
+template
+<
+    typename CsTag,
+    typename Turns,
+    typename Pieces,
+    typename DistanceStrategy
 
-struct turn_get_box
-{
-    template <typename Box, typename Turn>
-    static inline void apply(Box& total, Turn const& turn)
-    {
-        geometry::expand(total, turn.robust_point);
-    }
-};
-
-struct turn_ovelaps_box
-{
-    template <typename Box, typename Turn>
-    static inline bool apply(Box const& box, Turn const& turn)
-    {
-        return ! geometry::disjoint(box, turn.robust_point);
-    }
-};
-
-template <typename Turns, typename Pieces>
+>
 class turn_in_piece_visitor
 {
     Turns& m_turns; // because partition is currently operating on const input only
     Pieces const& m_pieces; // to check for piece-type
+    DistanceStrategy const& m_distance_strategy; // to check if point is on original or one_sided
 
-    template <typename Point>
-    static inline bool projection_on_segment(Point const& subject, Point const& p, Point const& q)
+    template <typename Operation, typename Piece>
+    inline bool skip(Operation const& op, Piece const& piece) const
     {
-        typedef Point vector_type;
-        typedef typename geometry::coordinate_type<Point>::type coordinate_type;
-
-        vector_type v = q;
-        vector_type w = subject;
-        subtract_point(v, p);
-        subtract_point(w, p);
-
-        coordinate_type const zero = coordinate_type();
-        coordinate_type const c1 = dot_product(w, v);
-
-        if (c1 < zero)
+        if (op.piece_index == piece.index)
         {
-            return false;
+            return true;
         }
-        coordinate_type const c2 = dot_product(v, v);
-        if (c2 < c1)
+        Piece const& pc = m_pieces[op.piece_index];
+        if (pc.left_index == piece.index || pc.right_index == piece.index)
         {
-            return false;
-        }
-
-        return true;
-    }
-
-
-    template <typename Point, typename Piece>
-    inline bool on_offsetted(Point const& point, Piece const& piece) const
-    {
-        typedef typename strategy::side::services::default_strategy
-            <
-                typename cs_tag<Point>::type
-            >::type side_strategy;
-
-        for (int i = 1; i < piece.offsetted_count; i++)
-        {
-            Point const& previous = piece.robust_ring[i - 1];
-            Point const& current = piece.robust_ring[i];
-            int const side = side_strategy::apply(point, previous, current);
-            if (side == 0)
+            if (pc.type == strategy::buffer::buffered_flat_end)
             {
-                // Collinear, check if projection falls on it
-                if (projection_on_segment(point, previous, current))
-                {
-                    return true;
-                }
+                // If it is a flat end, don't compare against its neighbor:
+                // it will always be located on one of the helper segments
+                return true;
             }
-
+            if (pc.type == strategy::buffer::buffered_concave)
+            {
+                // If it is concave, the same applies: the IP will be
+                // located on one of the helper segments
+                return true;
+            }
         }
+
         return false;
     }
 
+    template <typename NumericType>
+    inline bool is_one_sided(NumericType const& left, NumericType const& right) const
+    {
+        static NumericType const zero = 0;
+        return geometry::math::equals(left, zero)
+            || geometry::math::equals(right, zero);
+    }
+
+    template <typename Point>
+    inline bool has_zero_distance_at(Point const& point) const
+    {
+        return is_one_sided(m_distance_strategy.apply(point, point,
+                strategy::buffer::buffer_side_left),
+            m_distance_strategy.apply(point, point,
+                strategy::buffer::buffer_side_right));
+    }
 
 public:
 
-    inline turn_in_piece_visitor(Turns& turns, Pieces const& pieces)
+    inline turn_in_piece_visitor(Turns& turns, Pieces const& pieces,
+                                 DistanceStrategy const& distance_strategy)
         : m_turns(turns)
         , m_pieces(pieces)
+        , m_distance_strategy(distance_strategy)
     {}
 
     template <typename Turn, typename Piece>
-    inline void apply(Turn const& turn, Piece const& piece, bool first = true)
+    inline bool apply(Turn const& turn, Piece const& piece)
     {
-        boost::ignore_unused_variable_warning(first);
-
-        if (turn.count_within > 0)
+        if (! turn.is_turn_traversable)
         {
-            // Already inside - no need to check again
-            return;
+            // Already handled
+            return true;
         }
 
         if (piece.type == strategy::buffer::buffered_flat_end
             || piece.type == strategy::buffer::buffered_concave)
         {
-            // Turns cannot be inside a flat end (though they can be on border)
-            // Neither we need to check if they are inside concave helper pieces
-            return;
+            // Turns cannot be located within flat-end or concave pieces
+            return true;
         }
 
-        bool neighbour = false;
-        for (int i = 0; i < 2; i++)
+        if (skip(turn.operations[0], piece) || skip(turn.operations[1], piece))
         {
-            // Don't compare against one of the two source-pieces
-            if (turn.operations[i].piece_index == piece.index)
+            return true;
+        }
+
+        return apply(turn, piece, piece.m_piece_border);
+    }
+
+    template <typename Turn, typename Piece, typename Border>
+    inline bool apply(Turn const& turn, Piece const& piece, Border const& border)
+    {
+        if (! geometry::covered_by(turn.point, border.m_envelope))
+        {
+            // Easy check: if turn is not in the (expanded) envelope
+            return true;
+        }
+
+        if (piece.type == geometry::strategy::buffer::buffered_point)
+        {
+            // Optimization for a buffer around points: if distance from center
+            // is not between min/max radius, it is either inside or outside,
+            // and more expensive checks are not necessary.
+            typedef typename Border::radius_type radius_type;
+
+            radius_type const d = geometry::comparable_distance(piece.m_center, turn.point);
+
+            if (d < border.m_min_comparable_radius)
             {
-                return;
+                Turn& mutable_turn = m_turns[turn.turn_index];
+                mutable_turn.is_turn_traversable = false;
+                return true;
             }
-
-            typename boost::range_value<Pieces>::type const& pc
-                                = m_pieces[turn.operations[i].piece_index];
-            if (pc.left_index == piece.index
-                || pc.right_index == piece.index)
+            if (d > border.m_max_comparable_radius)
             {
-                if (pc.type == strategy::buffer::buffered_flat_end)
-                {
-                    // If it is a flat end, don't compare against its neighbor:
-                    // it will always be located on one of the helper segments
-                    return;
-                }
-                neighbour = true;
-            }
-        }
-
-        int geometry_code = detail::within::point_in_geometry(turn.robust_point, piece.robust_ring);
-
-        if (geometry_code == -1)
-        {
-            return;
-        }
-
-        Turn& mutable_turn = m_turns[turn.turn_index];
-        if (geometry_code == 0 && ! neighbour)
-        {
-            // If it is on the border and they are neighbours, it should be
-            // on the offsetted ring
-
-            if (! on_offsetted(turn.robust_point, piece))
-            {
-                // It is on the border but not on the offsetted ring.
-                // Then it is somewhere on the helper-segments
-                // Classify it as inside
-                geometry_code = 1;
-                mutable_turn.count_on_helper++;
+                return true;
             }
         }
 
-        switch (geometry_code)
+        // Check if buffer is one-sided (at this point), because then a point
+        // on the original is not considered as within.
+        bool const one_sided = has_zero_distance_at(turn.point);
+
+        typename Border::state_type state;
+        if (! border.point_on_piece(turn.point, one_sided, turn.is_linear_end_point, state))
         {
-            case 1 : mutable_turn.count_within++; break;
-            case 0 : mutable_turn.count_on_offsetted++; break;
+            return true;
         }
+
+        if (state.code() == 1)
+        {
+            // It is WITHIN a piece, or on the piece border, but not
+            // on the offsetted part of it.
+
+            // TODO - at further removing rescaling, this threshold can be
+            // adapted, or ideally, go.
+            // This threshold is minimized to the point where fragile
+            // unit tests of hard cases start to fail (5 in multi_polygon)
+            // But it is acknowlegded that such a threshold depends on the
+            // scale of the input.
+            if (state.m_min_distance > 1.0e-5 || ! state.m_close_to_offset)
+            {
+                Turn& mutable_turn = m_turns[turn.turn_index];
+                mutable_turn.is_turn_traversable = false;
+
+                // Keep track of the information if this turn was close
+                // to an offset (without threshold). Because if it was,
+                // it might have been classified incorrectly and in the
+                // pretraversal step, it can in hindsight be classified
+                // as "outside".
+                mutable_turn.close_to_offset = state.m_close_to_offset;
+            }
+        }
+
+        return true;
     }
 };
 
@@ -195,4 +200,4 @@ public:
 
 }} // namespace boost::geometry
 
-#endif // BOOST_GEOMETRY_ALGORITHMS_DETAIL_BUFFER_TURN_IN_PIECE_VISITOR
+#endif // BOOST_GEOMETRY_ALGORITHMS_DETAIL_BUFFER_TURN_IN_PIECE_VISITOR_HPP

@@ -30,7 +30,7 @@
 #include <boost/call_traits.hpp>
 #include <boost/noncopyable.hpp>
 #include <boost/type_traits/has_nothrow_copy.hpp>
-#include <boost/detail/no_exceptions_support.hpp>
+#include <boost/core/no_exceptions_support.hpp>
 
 #include <boost/mpl/eval_if.hpp>
 #include <boost/mpl/identity.hpp>
@@ -59,8 +59,8 @@ private:
         static void invoke(T & previous_ref, const T & previous_value){
             BOOST_TRY{
                 previous_ref = previous_value;
-            } 
-            BOOST_CATCH(::std::exception &) { 
+            }
+            BOOST_CATCH(::std::exception &) {
                 // we must ignore it - we are in destructor
             }
             BOOST_CATCH_END
@@ -70,11 +70,11 @@ private:
 public:
     state_saver(
         T & object
-    ) : 
+    ) :
         previous_value(object),
-        previous_ref(object) 
+        previous_ref(object)
     {}
-    
+
     ~state_saver() {
         #ifndef BOOST_NO_EXCEPTIONS
             typedef typename mpl::eval_if<

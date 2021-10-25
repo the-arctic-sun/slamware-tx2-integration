@@ -11,7 +11,11 @@
 #ifndef BOOST_INTERPROCESS_WINDOWS_NAMED_CONDITION_HPP
 #define BOOST_INTERPROCESS_WINDOWS_NAMED_CONDITION_HPP
 
-#if defined(_MSC_VER)
+#ifndef BOOST_CONFIG_HPP
+#  include <boost/config.hpp>
+#endif
+#
+#if defined(BOOST_HAS_PRAGMA_ONCE)
 #  pragma once
 #endif
 
@@ -23,7 +27,7 @@ namespace boost {
 namespace interprocess {
 namespace ipcdetail {
 
-typedef windows_named_condition_any windows_named_condition;
+typedef winapi_named_condition_any winapi_named_condition;
 
 }  //namespace ipcdetail {
 }  //namespace interprocess {

@@ -4,6 +4,10 @@
 // Copyright (c) 2008-2012 Bruno Lalande, Paris, France.
 // Copyright (c) 2009-2012 Mateusz Loskot, London, UK.
 
+// This file was modified by Oracle on 2020.
+// Modifications copyright (c) 2020 Oracle and/or its affiliates.
+// Contributed and/or modified by Adam Wulkiewicz, on behalf of Oracle
+
 // Parts of Boost.Geometry are redesigned from Geodan's Geographic Library
 // (geolib/GGL), copyright (c) 1995-2010 Geodan, Amsterdam, the Netherlands.
 
@@ -15,8 +19,6 @@
 #define BOOST_GEOMETRY_VIEWS_DETAIL_POINTS_VIEW_HPP
 
 
-#include <boost/range.hpp>
-#include <boost/iterator.hpp>
 #include <boost/iterator/iterator_facade.hpp>
 #include <boost/iterator/iterator_categories.hpp>
 
@@ -36,6 +38,7 @@ class points_view
     // to have it lightweight). Probably there is already an
     // equivalent of this within Boost. If so, TODO: use that one.
     // This used to be "box_iterator" and "segment_iterator".
+    // ALTERNATIVE: use boost:array and its iterators
     struct points_iterator
         : public boost::iterator_facade
             <
@@ -105,7 +108,7 @@ class points_view
         }
 
         Point const* m_points;
-        int m_index;
+        difference_type m_index;
     };
 
 public :
